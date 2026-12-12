@@ -1,0 +1,8 @@
+{
+  "name": "NoorTales",
+  "description": "100% Halal, Faceless-Art Personalized Children's Adventure Storybook & Voice Read-Aloud platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

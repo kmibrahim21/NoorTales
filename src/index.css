@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", "Noto Naskh Arabic", "Noto Sans Bengali", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
+  --color-cream: #FFFBF2;
+  --color-indigo-night: #1E1B4B;
+  --color-gold-warm: #D97706;
+  --color-emerald-deep: #059669;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #FFFBF2;
+    color: #1E1B4B;
+  }
+
+  h1, h2, h3, .font-story {
+    font-family: var(--font-serif);
+  }
+}
+
+.paper-texture {
+  background-color: #FFFBF2;
+  background-image:
+    radial-gradient(rgba(217, 119, 6, 0.04) 1px, transparent 0),
+    radial-gradient(rgba(30, 27, 75, 0.03) 1px, transparent 0);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+.book-spine-shadow {
+  box-shadow:
+    inset -18px 0 28px -18px rgba(30, 27, 75, 0.16),
+    inset 18px 0 28px -18px rgba(30, 27, 75, 0.05);
+}
+
+.book-right-spine-shadow {
+  box-shadow:
+    inset 18px 0 28px -18px rgba(30, 27, 75, 0.16),
+    inset -18px 0 28px -18px rgba(30, 27, 75, 0.05);
+}
+
+@keyframes gentle-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-gentle-float {
+  animation: gentle-float 5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-float {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #1E1B4B !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+}
