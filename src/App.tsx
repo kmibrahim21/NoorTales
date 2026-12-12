@@ -58,7 +58,11 @@ export default function App() {
   useEffect(() => {
     void listStories().then(setSavedStories);
     fetch('/api/config')
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const ct = res.headers.get('content-type') || '';
+        return ct.includes('application/json') ? res.json() : null;
+      })
       .then((data) => {
         if (data?.lemonSqueezyCheckoutUrl) {
           setLemonSqueezyCheckoutUrl(data.lemonSqueezyCheckoutUrl);
@@ -139,6 +143,10 @@ export default function App() {
           theme: selectedTheme,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('Waitlist service is temporarily unavailable. Please try again.');
+      }
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || 'Could not join waitlist.');

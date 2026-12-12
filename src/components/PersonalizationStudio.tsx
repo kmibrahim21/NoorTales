@@ -128,6 +128,18 @@ export const PersonalizationStudio: React.FC<PersonalizationStudioProps> = ({
         body: JSON.stringify(payload),
       });
 
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const textPreview = (await response.text()).trim();
+        throw new Error(
+          response.status === 504 || response.status === 502
+            ? 'The story generator timed out while writing your book. Please try again.'
+            : textPreview
+              ? `Unexpected server response (${response.status}). Please try again in a moment.`
+              : `Request failed with status ${response.status}.`
+        );
+      }
+
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data?.error || 'Could not generate storybook.');
