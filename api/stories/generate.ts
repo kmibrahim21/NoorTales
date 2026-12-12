@@ -61,7 +61,7 @@ function isModelOrQuotaError(error: unknown): boolean {
 
 async function generateStoryWithRetry(prompt: string, systemInstruction: string) {
   const ai = createGeminiClient();
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
   let lastError: unknown;
 
   for (let i = 0; i < modelsToTry.length; i++) {
@@ -244,21 +244,34 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const story = await generateStoryWithRetry(userPrompt, systemInstruction);
     sendJson(res, 200, { story });
   } catch (error) {
+    console.error('Vercel story generation error:', error);
     const rawMessage =
       error instanceof Error ? error.message : 'Unable to generate storybook right now.';
-    const safeMessage = rawMessage.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]');
-    console.error('Vercel story generation error:', safeMessage);
-    if (safeMessage.includes('GEMINI_API_KEY')) {
+
+    if (rawMessage.includes('GEMINI_API_KEY')) {
       sendJson(res, 503, {
         error:
           'Story generation is not configured yet. Please check GEMINI_API_KEY in project environment variables.',
-        details: safeMessage.slice(0, 200),
       });
       return;
     }
+
+    if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(rawMessage)) {
+      sendJson(res, 403, {
+        error: 'Story generation is temporarily unavailable. Please verify your Gemini API key configuration.',
+      });
+      return;
+    }
+
+    if (/RESOURCE_EXHAUSTED|quota|429/i.test(rawMessage)) {
+      sendJson(res, 429, {
+        error: 'Our storytelling desk is busy right now. Please wait a moment and try again.',
+      });
+      return;
+    }
+
     sendJson(res, 500, {
-      error: safeMessage,
-      details: safeMessage.slice(0, 200),
+      error: 'We could not finish weaving your story right now. Please try again in a moment.',
     });
   }
 }

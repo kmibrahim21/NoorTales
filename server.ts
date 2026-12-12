@@ -73,15 +73,23 @@ function sanitizeText(value: unknown, maxLen: number): string {
   return value.replace(/[<>]/g, '').trim().slice(0, maxLen);
 }
 
+function isModelOrQuotaError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /404|429|not_found|not found|resource_exhausted|quota|rate limit|model|unsupported|overloaded|503/i.test(
+    msg
+  );
+}
+
 async function generateStoryWithRetry(prompt: string, systemInstruction: string) {
   const ai = createGeminiClient();
-  const maxAttempts = 2;
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
   let lastError: unknown;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const model = modelsToTry[i];
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model,
         contents: prompt,
         config: {
           systemInstruction,
@@ -160,8 +168,13 @@ async function generateStoryWithRetry(prompt: string, systemInstruction: string)
       };
     } catch (err) {
       lastError = err;
-      if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 600 * attempt));
+      const hasNextModel = i < modelsToTry.length - 1;
+      if (hasNextModel && isModelOrQuotaError(err)) {
+        continue;
+      }
+      if (hasNextModel) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
       }
     }
   }
@@ -263,14 +276,31 @@ async function startServer() {
       const story = await generateStoryWithRetry(userPrompt, systemInstruction);
       res.json({ story });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to generate storybook right now.';
-      console.error('Story generation error:', message);
-      if (message.includes('GEMINI_API_KEY')) {
+      console.error('Story generation error:', error);
+      const rawMessage =
+        error instanceof Error ? error.message : 'Unable to generate storybook right now.';
+
+      if (rawMessage.includes('GEMINI_API_KEY')) {
         res.status(503).json({
           error: 'Story generation is not configured yet. Please check GEMINI_API_KEY in Settings > Secrets.',
         });
         return;
       }
+
+      if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(rawMessage)) {
+        res.status(403).json({
+          error: 'Story generation is temporarily unavailable. Please check your API key in Settings > Secrets.',
+        });
+        return;
+      }
+
+      if (/RESOURCE_EXHAUSTED|quota|429/i.test(rawMessage)) {
+        res.status(429).json({
+          error: 'Our storytelling desk is busy right now. Please wait a moment and try again.',
+        });
+        return;
+      }
+
       res.status(500).json({
         error: 'We could not finish weaving your story right now. Please try again in a moment.',
       });
