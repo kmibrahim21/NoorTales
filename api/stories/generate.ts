@@ -49,25 +49,26 @@ function createGeminiClient(): GoogleGenAI {
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  return new GoogleGenAI({ apiKey });
+}
+
+function isModelOrQuotaError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /404|429|not_found|not found|resource_exhausted|quota|rate limit|model|unsupported|overloaded|503/i.test(
+    msg
+  );
 }
 
 async function generateStoryWithRetry(prompt: string, systemInstruction: string) {
   const ai = createGeminiClient();
-  const maxAttempts = 2;
+  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
   let lastError: unknown;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const model = modelsToTry[i];
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model,
         contents: prompt,
         config: {
           systemInstruction,
@@ -146,8 +147,13 @@ async function generateStoryWithRetry(prompt: string, systemInstruction: string)
       };
     } catch (err) {
       lastError = err;
-      if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 600 * attempt));
+      const hasNextModel = i < modelsToTry.length - 1;
+      if (hasNextModel && isModelOrQuotaError(err)) {
+        continue;
+      }
+      if (hasNextModel) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
       }
     }
   }
@@ -238,18 +244,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const story = await generateStoryWithRetry(userPrompt, systemInstruction);
     sendJson(res, 200, { story });
   } catch (error) {
-    const message =
+    const rawMessage =
       error instanceof Error ? error.message : 'Unable to generate storybook right now.';
-    console.error('Vercel story generation error:', message);
-    if (message.includes('GEMINI_API_KEY')) {
+    const safeMessage = rawMessage.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]');
+    console.error('Vercel story generation error:', safeMessage);
+    if (safeMessage.includes('GEMINI_API_KEY')) {
       sendJson(res, 503, {
         error:
           'Story generation is not configured yet. Please check GEMINI_API_KEY in project environment variables.',
+        details: safeMessage.slice(0, 200),
       });
       return;
     }
     sendJson(res, 500, {
-      error: 'We could not finish weaving your story right now. Please try again in a moment.',
+      error: safeMessage,
+      details: safeMessage.slice(0, 200),
     });
   }
 }
